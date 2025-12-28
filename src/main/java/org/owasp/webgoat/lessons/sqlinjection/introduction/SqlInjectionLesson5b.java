@@ -44,9 +44,12 @@ public class SqlInjectionLesson5b implements AssignmentEndpoint {
   protected AttackResult injectableQuery(String login_count, String accountName) {
     String queryString = "SELECT * From user_data WHERE Login_Count = ? and userid= " + accountName;
     try (Connection connection = dataSource.getConnection()) {
-      PreparedStatement query =
-          connection.prepareStatement(
-              queryString, ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_READ_ONLY);
+        PreparedStatement secureQuery = connection.prepareStatement("SELECT * From user_data WHERE Login_Count = ? and userid= ?",ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_READ_ONLY);
+        secureQuery.setString(2, accountName);
+
+//        PreparedStatement query =
+//          connection.prepareStatement(
+//              queryString, ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_READ_ONLY);
 
       int count = 0;
       try {
@@ -62,11 +65,11 @@ public class SqlInjectionLesson5b implements AssignmentEndpoint {
             .build();
       }
 
-      query.setInt(1, count);
+      secureQuery.setInt(1, count);
       // String query = "SELECT * FROM user_data WHERE Login_Count = " + login_count + " and userid
       // = " + accountName, ;
       try {
-        ResultSet results = query.executeQuery();
+        ResultSet results = secureQuery.executeQuery();
 
         if ((results != null) && (results.first() == true)) {
           ResultSetMetaData resultsMetaData = results.getMetaData();

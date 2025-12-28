@@ -9,8 +9,7 @@ import static org.owasp.webgoat.container.assignments.AttackResultBuilder.succes
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.MalformedURLException;
-import java.net.URL;
+import java.net.*;
 import java.nio.charset.StandardCharsets;
 import org.owasp.webgoat.container.assignments.AssignmentEndpoint;
 import org.owasp.webgoat.container.assignments.AssignmentHints;
@@ -31,24 +30,66 @@ public class SSRFTask2 implements AssignmentEndpoint {
   }
 
   protected AttackResult furBall(String url) {
-    if (url.matches("http://ifconfig\\.pro")) {
-      String html;
-      try (InputStream in = new URL(url).openStream()) {
-        html =
-            new String(in.readAllBytes(), StandardCharsets.UTF_8)
-                .replaceAll("\n", "<br>"); // Otherwise the \n gets escaped in the response
-      } catch (MalformedURLException e) {
-        return getFailedResult(e.getMessage());
-      } catch (IOException e) {
-        // in case the external site is down, the test and lesson should still be ok
-        html =
-            "<html><body>Although the http://ifconfig.pro site is down, you still managed to solve"
-                + " this exercise the right way!</body></html>";
+//    if (url.matches("http://ifconfig\\.pro")) {
+//
+//      String html;
+//      try (InputStream in = new URL(url).openStream()) {
+//        html =
+//            new String(in.readAllBytes(), StandardCharsets.UTF_8)
+//                .replaceAll("\n", "<br>"); // Otherwise the \n gets escaped in the response
+//      } catch (MalformedURLException e) {
+//        return getFailedResult(e.getMessage());
+//      } catch (IOException e) {
+//        // in case the external site is down, the test and lesson should still be ok
+//        html =
+//            "<html><body>Although the http://ifconfig.pro site is down, you still managed to solve"
+//                + " this exercise the right way!</body></html>";
+//      }
+//      return success(this).feedback("ssrf.success").output(html).build();
+//    }
+//    var html = "<img class=\"image\" alt=\"image post\" src=\"images/cat.jpg\">";
+//    return getFailedResult(html);
+
+
+      URI uri = URI.create(url);
+
+      if (!"http".equals(uri.getScheme()) && !"https".equals(uri.getScheme())) {
+          return getFailedResult("Invalid scheme");
       }
-      return success(this).feedback("ssrf.success").output(html).build();
-    }
-    var html = "<img class=\"image\" alt=\"image post\" src=\"images/cat.jpg\">";
-    return getFailedResult(html);
+
+      String host = uri.getHost();
+      if (!"ifconfig.pro".equals(host)) {
+          return getFailedResult("Invalid host");
+      }
+
+      HttpURLConnection conn = null;
+      try {
+          InetAddress address = InetAddress.getByName(host);
+
+// block internal / private IPs
+          if (address.isAnyLocalAddress()
+                  || address.isLoopbackAddress()
+                  || address.isSiteLocalAddress()) {
+              return getFailedResult("Blocked internal address");
+          }
+
+          conn = (HttpURLConnection) uri.toURL().openConnection();
+          conn.setInstanceFollowRedirects(false); // CRITICAL
+          conn.setConnectTimeout(3000);
+          conn.setReadTimeout(3000);
+      } catch (IOException e) {
+          throw new RuntimeException(e);
+      }
+
+      try (InputStream in = conn.getInputStream()) {
+          String html = new String(in.readAllBytes(), StandardCharsets.UTF_8)
+                  .replace("\n", "<br>");
+          return success(this).feedback("ssrf.success").output(html).build();
+      } catch (IOException e) {
+          throw new RuntimeException(e);
+      }
+
+
   }
 
   private AttackResult getFailedResult(String errorMsg) {

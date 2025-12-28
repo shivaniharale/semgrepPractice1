@@ -11,11 +11,15 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InvalidClassException;
 import java.io.ObjectInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.dummy.insecure.framework.VulnerableTaskHolder;
 import org.owasp.webgoat.container.assignments.AssignmentEndpoint;
 import org.owasp.webgoat.container.assignments.AssignmentHints;
 import org.owasp.webgoat.container.assignments.AttackResult;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
@@ -29,6 +33,10 @@ import org.springframework.web.bind.annotation.RestController;
 })
 public class InsecureDeserializationTask implements AssignmentEndpoint {
 
+    @Autowired
+    ObjectMapper objectMapper;
+
+
   @PostMapping("/InsecureDeserialization/task")
   @ResponseBody
   public AttackResult completed(@RequestParam String token) throws IOException {
@@ -37,26 +45,52 @@ public class InsecureDeserializationTask implements AssignmentEndpoint {
     long after;
     int delay;
 
-    b64token = token.replace('-', '+').replace('_', '/');
 
-    try (ObjectInputStream ois =
-        new ObjectInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(b64token)))) {
-      before = System.currentTimeMillis();
-      Object o = ois.readObject();
-      if (!(o instanceof VulnerableTaskHolder)) {
-        if (o instanceof String) {
-          return failed(this).feedback("insecure-deserialization.stringobject").build();
-        }
-        return failed(this).feedback("insecure-deserialization.wrongobject").build();
+//    b64token = token.replace('-', '+').replace('_', '/');
+
+//    try (
+//            ObjectInputStream ois =
+//        new ObjectInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(b64token)))) {
+//      before = System.currentTimeMillis();
+//      Object o = ois.readObject();
+
+
+      b64token = token.replace('-', '+').replace('_', '/');
+
+      try {
+          before = System.currentTimeMillis();
+
+          byte[] decoded = Base64.getDecoder().decode(b64token);
+          String json = new String(decoded, StandardCharsets.UTF_8);
+
+          VulnerableTaskHolder task =
+                  objectMapper.readValue(json, VulnerableTaskHolder.class);
+
+          after = System.currentTimeMillis();
+
+      } catch (IllegalArgumentException e) {
+          return failed(this).feedback("insecure-deserialization.expired").build();
+      } catch (Exception e) {
+          return failed(this).feedback("insecure-deserialization.invalidversion").build();
       }
-      after = System.currentTimeMillis();
-    } catch (InvalidClassException e) {
-      return failed(this).feedback("insecure-deserialization.invalidversion").build();
-    } catch (IllegalArgumentException e) {
-      return failed(this).feedback("insecure-deserialization.expired").build();
-    } catch (Exception e) {
-      return failed(this).feedback("insecure-deserialization.invalidversion").build();
-    }
+
+
+
+//      if (!(o instanceof VulnerableTaskHolder)) {
+//        if (o instanceof String) {
+//          return failed(this).feedback("insecure-deserialization.stringobject").build();
+//        }
+//        return failed(this).feedback("insecure-deserialization.wrongobject").build();
+//      }
+
+//      after = System.currentTimeMillis();
+//    } catch (InvalidClassException e) {
+//      return failed(this).feedback("insecure-deserialization.invalidversion").build();
+//    } catch (IllegalArgumentException e) {
+//      return failed(this).feedback("insecure-deserialization.expired").build();
+//    } catch (Exception e) {
+//      return failed(this).feedback("insecure-deserialization.invalidversion").build();
+//    }
 
     delay = (int) (after - before);
     if (delay > 7000) {

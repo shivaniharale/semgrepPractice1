@@ -7,11 +7,8 @@ package org.owasp.webgoat.lessons.sqlinjection.advanced;
 import static org.owasp.webgoat.container.assignments.AttackResultBuilder.failed;
 import static org.owasp.webgoat.container.assignments.AttackResultBuilder.success;
 
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.SQLException;
-import java.sql.Statement;
+import java.sql.*;
+
 import org.owasp.webgoat.container.LessonDataSource;
 import org.owasp.webgoat.container.assignments.AssignmentEndpoint;
 import org.owasp.webgoat.container.assignments.AssignmentHints;
@@ -48,15 +45,20 @@ public class SqlInjectionLesson6a implements AssignmentEndpoint {
   }
 
   public AttackResult injectableQuery(String accountName) {
-    String query = "";
+//    String query = "";
+      PreparedStatement secureQuery = null;
     try (Connection connection = dataSource.getConnection()) {
       boolean usedUnion = this.unionQueryChecker(accountName);
-      query = "SELECT * FROM user_data WHERE last_name = '" + accountName + "'";
 
-      return executeSqlInjection(connection, query, usedUnion);
+      secureQuery = connection.prepareStatement("SELECT * FROM user_data WHERE last_name = ? ");
+      secureQuery.setString(1, accountName);
+
+//      query = "SELECT * FROM user_data WHERE last_name = '" + accountName + "'";
+
+      return executeSqlInjection(connection, secureQuery, usedUnion);
     } catch (Exception e) {
       return failed(this)
-          .output(this.getClass().getName() + " : " + e.getMessage() + YOUR_QUERY_WAS + query)
+          .output(this.getClass().getName() + " : " + e.getMessage() + YOUR_QUERY_WAS + secureQuery.toString())
           .build();
     }
   }
@@ -65,11 +67,12 @@ public class SqlInjectionLesson6a implements AssignmentEndpoint {
     return accountName.matches("(?i)(^[^-/*;)]*)(\\s*)UNION(.*$)");
   }
 
-  private AttackResult executeSqlInjection(Connection connection, String query, boolean usedUnion) {
+  private AttackResult executeSqlInjection(Connection connection, PreparedStatement query, boolean usedUnion) {
     try (Statement statement =
         connection.createStatement(ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_READ_ONLY)) {
 
-      ResultSet results = statement.executeQuery(query);
+
+      ResultSet results = query.executeQuery();
 
       if (!((results != null) && results.first())) {
         return failed(this)
@@ -100,7 +103,7 @@ public class SqlInjectionLesson6a implements AssignmentEndpoint {
   }
 
   private AttackResult verifySqlInjection(
-      StringBuilder output, String appendingWhenSucceded, String query) {
+      StringBuilder output, String appendingWhenSucceded, PreparedStatement query) {
     if (!(output.toString().contains("dave") && output.toString().contains("passW0rD"))) {
       return failed(this).output(output.toString() + YOUR_QUERY_WAS + query).build();
     }

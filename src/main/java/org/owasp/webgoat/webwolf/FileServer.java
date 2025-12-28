@@ -12,11 +12,15 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.file.attribute.FileTime;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.TimeZone;
+import java.util.regex.Pattern;
+
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,6 +44,9 @@ public class FileServer {
 
   private static final DateTimeFormatter dateTimeFormatter =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+  private static final Pattern USERNAME_PATTERN =
+            Pattern.compile("^[a-zA-Z0-9_-]{3,30}$");
 
   @Value("${webwolf.fileserver.location}")
   private String fileLocation;
@@ -72,11 +79,26 @@ public class FileServer {
     // DO NOT use multipartFile.transferTo(), see
     // https://stackoverflow.com/questions/60336929/java-nio-file-nosuchfileexception-when-file-transferto-is-called
     try (InputStream is = multipartFile.getInputStream()) {
-      var destinationFile = destinationDir.toPath().resolve(multipartFile.getOriginalFilename());
+      var destinationFile = destinationDir.toPath().resolve(multipartFile.getOriginalFilename()).normalize();
+
+      Path userDir = new File(fileLocation, username).toPath().normalize();
+      Files.createDirectories(userDir);
+
+        // 1. Basic checks
+      if (multipartFile.isEmpty()) {
+            throw new IllegalArgumentException("Uploaded file is empty");
+      }
+
+      if(!destinationFile.startsWith(userDir)){
+          throw new SecurityException("Path traversal attempt detected");
+      }
       Files.deleteIfExists(destinationFile);
       Files.copy(is, destinationFile);
+
+      log.debug("File saved to {}", destinationFile.toAbsolutePath());
     }
-    log.debug("File saved to {}", new File(destinationDir, multipartFile.getOriginalFilename()));
+
+//    log.debug("File saved to {}", new File(destinationDir, multipartFile.getOriginalFilename()));
 
     return new ModelAndView(
         new RedirectView("files", true),
@@ -86,7 +108,23 @@ public class FileServer {
   @GetMapping(value = "/files")
   public ModelAndView getFiles(
       HttpServletRequest request, Authentication authentication, TimeZone timezone) {
-    String username = (null != authentication) ? authentication.getName() : "anonymous";
+    String username =  authentication.getName() ;
+
+    if (!USERNAME_PATTERN.matcher(username).matches()) {
+          throw new SecurityException("Invalid username format");
+     }
+
+    Path baseDir = Paths.get(fileLocation).normalize();
+
+    Path userDir = baseDir
+              .resolve(username)
+              .normalize();
+
+    if (!userDir.startsWith(baseDir)) {
+          throw new SecurityException("Invalid username/path traversal detected");
+    }
+
+
     File destinationDir = new File(fileLocation, username);
 
     ModelAndView modelAndView = new ModelAndView();

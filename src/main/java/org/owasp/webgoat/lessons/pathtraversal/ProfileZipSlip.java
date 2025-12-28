@@ -13,6 +13,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Enumeration;
@@ -74,11 +75,30 @@ public class ProfileZipSlip extends ProfileUploadBase {
 
       ZipFile zip = new ZipFile(uploadedZipFile.toFile());
       Enumeration<? extends ZipEntry> entries = zip.entries();
+      Path targetDir = tmpZipDirectory;
+
       while (entries.hasMoreElements()) {
         ZipEntry e = entries.nextElement();
-        File f = new File(tmpZipDirectory.toFile(), e.getName());
-        InputStream is = zip.getInputStream(e);
-        Files.copy(is, f.toPath(), StandardCopyOption.REPLACE_EXISTING);
+
+        Path normalizedPath = targetDir.resolve(e.getName()).normalize();
+        if (!normalizedPath.startsWith(targetDir)) {
+              throw new SecurityException("Zip Slip attempt detected for entry: " + e.getName());
+        }
+
+        if (e.isDirectory()) {
+              // Create directory safely inside targetDir
+              Files.createDirectories(normalizedPath);
+              continue;
+        }
+        Files.createDirectories(normalizedPath.getParent());
+
+        try (InputStream is = zip.getInputStream(e)) {
+              Files.copy(is, normalizedPath, StandardCopyOption.REPLACE_EXISTING);
+        }
+
+//        File f = new File(tmpZipDirectory.toFile(), e.getName());
+//        InputStream is = zip.getInputStream(e);
+//        Files.copy(is, f.toPath(), StandardCopyOption.REPLACE_EXISTING);
       }
 
       return isSolved(currentImage, getProfilePictureAsBase64(username));

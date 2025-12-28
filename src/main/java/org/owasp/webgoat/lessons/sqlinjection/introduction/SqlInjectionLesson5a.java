@@ -42,14 +42,17 @@ public class SqlInjectionLesson5a implements AssignmentEndpoint {
   }
 
   protected AttackResult injectableQuery(String accountName) {
-    String query = "";
+    String query = "SELECT * FROM user_data WHERE first_name = 'John' and last_name = ?";
     try (Connection connection = dataSource.getConnection()) {
-      query =
-          "SELECT * FROM user_data WHERE first_name = 'John' and last_name = '" + accountName + "'";
+        PreparedStatement secureQuery = connection.prepareStatement("SELECT * FROM user_data WHERE first_name = 'John' and last_name = ? ");
+        secureQuery.setString(1, accountName);
+
+//      query =
+//          "SELECT * FROM user_data WHERE first_name = 'John' and last_name = '" + accountName + "'";
       try (Statement statement =
           connection.createStatement(
               ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_UPDATABLE)) {
-        ResultSet results = statement.executeQuery(query);
+        ResultSet results = secureQuery.executeQuery();
 
         if ((results != null) && (results.first())) {
           ResultSetMetaData resultsMetaData = results.getMetaData();

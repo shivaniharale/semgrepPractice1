@@ -9,10 +9,8 @@ import static org.hsqldb.jdbc.JDBCResultSet.TYPE_SCROLL_SENSITIVE;
 import static org.owasp.webgoat.container.assignments.AttackResultBuilder.failed;
 import static org.owasp.webgoat.container.assignments.AttackResultBuilder.success;
 
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
+import java.sql.*;
+
 import org.owasp.webgoat.container.LessonDataSource;
 import org.owasp.webgoat.container.assignments.AssignmentEndpoint;
 import org.owasp.webgoat.container.assignments.AssignmentHints;
@@ -47,13 +45,17 @@ public class SqlInjectionLesson9 implements AssignmentEndpoint {
 
   protected AttackResult injectableQueryIntegrity(String name, String auth_tan) {
     StringBuilder output = new StringBuilder();
-    String queryInjection =
-        "SELECT * FROM employees WHERE last_name = '"
-            + name
-            + "' AND auth_tan = '"
-            + auth_tan
-            + "'";
+//    String queryInjection =
+//        "SELECT * FROM employees WHERE last_name = '"
+//            + name
+//            + "' AND auth_tan = '"
+//            + auth_tan
+//            + "'";
     try (Connection connection = dataSource.getConnection()) {
+      PreparedStatement secureQuery = connection.prepareStatement("SELECT * FROM employees WHERE last_name = ? AND auth_tan = ?");
+      secureQuery.setString(1,name);
+      secureQuery.setString(2,auth_tan);
+
       // V2019_09_26_7__employees.sql
       int oldMaxSalary = this.getMaxSalary(connection);
       int oldSumSalariesOfOtherEmployees = this.getSumSalariesOfOtherEmployees(connection);
@@ -61,8 +63,8 @@ public class SqlInjectionLesson9 implements AssignmentEndpoint {
       connection.setAutoCommit(false);
       // do injectable query
       Statement statement = connection.createStatement(TYPE_SCROLL_SENSITIVE, CONCUR_UPDATABLE);
-      SqlInjectionLesson8.log(connection, queryInjection);
-      statement.execute(queryInjection);
+      SqlInjectionLesson8.log(connection, secureQuery.toString());
+      secureQuery.executeQuery();
       // check new sum of salaries other employees and new salaries of John
       int newJohnSalary = this.getJohnSalary(connection);
       int newSumSalariesOfOtherEmployees = this.getSumSalariesOfOtherEmployees(connection);
